@@ -13,7 +13,7 @@ jobs:
 
       - name: Configure
         run: >
-          cmake -S . -B build -A x64
+          cmake -S . -B build -A x64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           -DSDL2MIXER_OPUS=OFF -DSDL2MIXER_MOD=OFF
           -DSDL2MIXER_MIDI_FLUIDSYNTH=OFF -DSDL2MIXER_WAVPACK=OFF
           -DSDL2MIXER_FLAC=OFF
