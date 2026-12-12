@@ -13,7 +13,7 @@ jobs:
 
       - name: Configure
         run: >
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake -S . -B build -A x64
           -DSDL2MIXER_OPUS=OFF -DSDL2MIXER_MOD=OFF
           -DSDL2MIXER_MIDI_FLUIDSYNTH=OFF -DSDL2MIXER_WAVPACK=OFF
           -DSDL2MIXER_FLAC=OFF
