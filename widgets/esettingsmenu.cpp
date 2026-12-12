@@ -50,6 +50,42 @@ eWidget* createTextureBox(eMainWindow* const window,
     return w;
 }
 
+eWidget* createOptionBox(eMainWindow* const window,
+                         const bool checked,
+                         const eCheckAction& checkA,
+                         const std::string& text,
+                         const int p) {
+    const auto w = new eWidget(window);
+    w->setNoPadding();
+
+    const auto b = new eCheckBox(window);
+    b->setNoPadding();
+    b->setChecked(checked);
+    b->setCheckAction(checkA);
+    b->fitContent();
+
+    const auto l = new eLabel(window);
+    l->setNoPadding();
+    l->setSmallFontSize();
+    l->setText(text);
+    l->fitContent();
+
+    w->addWidget(b);
+    w->addWidget(l);
+    l->setX(b->width() + p);
+    w->fitContent();
+
+    return w;
+}
+
+// Text from language.txt, or a fallback for keys that older
+// language files do not have yet.
+std::string optionText(const std::string& key,
+                       const std::string& fallback) {
+    const auto& t = eLanguage::text(key);
+    return t.empty() ? fallback : t;
+}
+
 void eSettingsMenu::initialize(const eApplyAction& settingsA,
                                const eFullscreenA& fullscreenA) {
     eMainMenuBase::initialize();
@@ -214,6 +250,56 @@ void eSettingsMenu::initialize(const eApplyAction& settingsA,
                           texsWid->height() + 2*p);
         texsWid->move(2*p, 2*p);
         col1->addWidget(texsFrame);
+    }
+
+    {
+        const auto optsFrame = new eFramedWidget(window());
+        optsFrame->setType(eFrameType::inner);
+        optsFrame->setNoPadding();
+
+        const auto optsWid = new eWidget(window());
+
+        {
+            const auto checkA = [this](const bool c) {
+                mSettings.fSeasonalLighting = c;
+            };
+            const auto text = optionText("seasonal_lighting",
+                                         "Seasonal lighting");
+            const auto w = createOptionBox(window(),
+                                           mSettings.fSeasonalLighting,
+                                           checkA, text, p);
+            optsWid->addWidget(w);
+        }
+
+        {
+            const auto checkA = [this](const bool c) {
+                mSettings.fVignette = c;
+            };
+            const auto text = optionText("vignette", "Vignette");
+            const auto w = createOptionBox(window(), mSettings.fVignette,
+                                           checkA, text, p);
+            optsWid->addWidget(w);
+        }
+
+        {
+            const auto checkA = [this](const bool c) {
+                mSettings.fEdgeScrolling = c;
+            };
+            const auto text = optionText("edge_scrolling",
+                                         "Edge scrolling");
+            const auto w = createOptionBox(window(),
+                                           mSettings.fEdgeScrolling,
+                                           checkA, text, p);
+            optsWid->addWidget(w);
+        }
+
+        optsWid->stackVertically();
+        optsWid->fitContent();
+        optsFrame->addWidget(optsWid);
+        optsFrame->resize(optsWid->width() + 2*p,
+                          optsWid->height() + 2*p);
+        optsWid->move(2*p, 2*p);
+        col1->addWidget(optsFrame);
     }
 
     col1->layoutVertically();

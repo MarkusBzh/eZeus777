@@ -73,6 +73,7 @@ eGameWidget::eGameWidget(eMainWindow* const window) :
     eMainWidget(window) {}
 
 eGameWidget::~eGameWidget() {
+    releaseEffectTextures();
     setBoard(nullptr);
 }
 
@@ -1790,14 +1791,15 @@ bool eGameWidget::keyPressEvent(const eKeyPressEvent& e) {
         if(mRotateId > 3) mRotateId = 0;
     } else if(k == SDL_Scancode::SDL_SCANCODE_P) {
         switchPause();
-    } else if(k == SDL_Scancode::SDL_SCANCODE_LEFT) {
-        setDX(mDX + 35);
-    } else if(k == SDL_Scancode::SDL_SCANCODE_RIGHT) {
-        setDX(mDX - 35);
-    } else if(k == SDL_Scancode::SDL_SCANCODE_UP) {
-        setDY(mDY + 35);
-    } else if(k == SDL_Scancode::SDL_SCANCODE_DOWN) {
-        setDY(mDY - 35);
+    } else if(k == SDL_Scancode::SDL_SCANCODE_LEFT ||
+              k == SDL_Scancode::SDL_SCANCODE_RIGHT ||
+              k == SDL_Scancode::SDL_SCANCODE_UP ||
+              k == SDL_Scancode::SDL_SCANCODE_DOWN) {
+        // handled every frame in updateCameraScroll()
+    } else if(k == SDL_Scancode::SDL_SCANCODE_HOME ||
+              k == SDL_Scancode::SDL_SCANCODE_KP_5) {
+        // jump back to the default zoom level
+        setTileSize(eTileSize::s30, width()/2, height()/2);
     } else if(k == SDL_Scancode::SDL_SCANCODE_F1) {
         if(e.ctrlPressed()) {
             setBookmark(1);
@@ -2139,11 +2141,10 @@ bool eGameWidget::mouseReleaseEvent(const eMouseEvent& e) {
 
 bool eGameWidget::mouseWheelEvent(const eMouseWheelEvent& e) {
     if(mLocked) return true;
-    const bool wheel = std::abs(mWheel) > 3;
-    if(!wheel) {
-        mWheel += e.dy();
-        return true;
-    }
+    if(e.dy() == 0) return true;
+    // One zoom step per wheel notch. Touchpads send bursts of small
+    // events, so ignore events arriving right after a zoom step.
+    if(mFrame - mLastZoomFrame < 3) return true;
     mWheel = 0;
     const auto& sett = window()->settings();
     std::vector<eTileSize> sizes;
@@ -2173,22 +2174,18 @@ bool eGameWidget::mouseWheelEvent(const eMouseWheelEvent& e) {
         }
     }
     const int sizesC = sizes.size();
-    if(e.dy() > 0) {
-        const int newSize = currSize + 1;
-        if(newSize < sizesC) {
-            setTileSize(sizes[newSize]);
-        }
-    } else {
-        const int newSize = currSize - 1;
-        if(newSize >= 0) {
-            setTileSize(sizes[newSize]);
-        }
+    const int newSize = e.dy() > 0 ? currSize + 1 : currSize - 1;
+    if(newSize >= 0 && newSize < sizesC) {
+        // keep the point under the cursor in place while zooming
+        setTileSize(sizes[newSize], e.x(), e.y());
+        mLastZoomFrame = mFrame;
     }
     return true;
 }
 
 void eGameWidget::renderTargetsReset() {
     eWidget::renderTargetsReset();
+    releaseEffectTextures();
     initializeNumbers();
 }
 
@@ -2325,6 +2322,11 @@ void eGameWidget::updateCitiesOnBoard() {
 }
 
 void eGameWidget::setTileSize(const eTileSize size) {
+    setTileSize(size, width()/2, height()/2);
+}
+
+void eGameWidget::setTileSize(const eTileSize size,
+                              const int anchorX, const int anchorY) {
     const auto& setts = window()->settings();
     const auto sizes = setts.availableSizes();
     if(eVectorHelpers::contains(sizes, size)) {
@@ -2340,8 +2342,8 @@ void eGameWidget::setTileSize(const eTileSize size) {
     const double dnewW = newW;
     const double dnewH = newH;
 
-    const int dx = std::round((mDX - width()/2) * dnewW/mTileW + width()/2);
-    const int dy = std::round((mDY - height()/2) * dnewH/mTileH + height()/2);
+    const int dx = std::round((mDX - anchorX) * dnewW/mTileW + anchorX);
+    const int dy = std::round((mDY - anchorY) * dnewH/mTileH + anchorY);
 
     mTileW = newW;
     mTileH = newH;

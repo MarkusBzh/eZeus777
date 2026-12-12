@@ -176,6 +176,17 @@ private:
     void iterateOverVisibleTiles(const eTileAction& a);
 
     void setTileSize(const eTileSize size);
+    // Zooms while keeping the map point under (anchorX, anchorY) fixed.
+    void setTileSize(const eTileSize size,
+                     const int anchorX, const int anchorY);
+
+    // Continuous camera movement (held arrow/WASD keys, screen edges).
+    void updateCameraScroll();
+    // Map rendering, without the post-processing effects.
+    void paintScene(ePainter& p);
+    // Seasonal colour grading and vignette drawn over the map.
+    void paintAmbientEffects(ePainter& p);
+    void releaseEffectTextures();
 
     using eSpecialRequirement = std::function<bool(eTile*)>;
     bool canBuildVendor(const int tx, const int ty,
@@ -312,6 +323,11 @@ private:
     std::map<int, std::pair<int, int>> mBookmarks;
 
     int mWheel = 0;
+    int mLastZoomFrame = -1000;
+
+    SDL_Texture* mVignetteTex = nullptr;
+    int mVignetteW = 0;
+    int mVignetteH = 0;
 
     int mMinAltitude = 0;
     int mMaxAltitude = 0;

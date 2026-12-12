@@ -37,6 +37,12 @@ void eSettings::write() const {
             (fLargeTextures ? "\"true\"" : "\"false\"") << "\n";
     file << "fullscreen" << " " <<
             (fFullscreen ? "\"true\"" : "\"false\"") << "\n";
+    file << "seasonal_lighting" << " " <<
+            (fSeasonalLighting ? "\"true\"" : "\"false\"") << "\n";
+    file << "vignette" << " " <<
+            (fVignette ? "\"true\"" : "\"false\"") << "\n";
+    file << "edge_scrolling" << " " <<
+            (fEdgeScrolling ? "\"true\"" : "\"false\"") << "\n";
     const auto wStr = std::to_string(fRes.width());
     file << "width" << " " << "\"" << wStr << "\"" << "\n";
     const auto hStr = std::to_string(fRes.height());
@@ -54,6 +60,14 @@ void eSettings::read() {
     fMediumTextures = settings["medium_textures"] == "true";
     fLargeTextures = settings["large_textures"] == "true";
     fFullscreen = settings["fullscreen"] == "true";
+    // options added later keep their default when missing from the file
+    const auto readOpt = [&settings](const std::string& key, bool& value) {
+        const auto it = settings.find(key);
+        if(it != settings.end()) value = it->second == "true";
+    };
+    readOpt("seasonal_lighting", fSeasonalLighting);
+    readOpt("vignette", fVignette);
+    readOpt("edge_scrolling", fEdgeScrolling);
     const auto widthStr = settings["width"];
     const auto heightStr = settings["height"];
     if(!widthStr.empty() && !heightStr.empty()) {

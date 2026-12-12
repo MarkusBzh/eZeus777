@@ -28,6 +28,8 @@
 
 #include <string>
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 bool sDontDrawAppeal(const eTerrain terr) {
     return terr == eTerrain::stones ||
@@ -313,7 +315,7 @@ void eGameWidget::updateTerrainTextures() {
     });
 }
 
-void eGameWidget::paintEvent(ePainter& p) {
+void eGameWidget::paintScene(ePainter& p) {
     if(mUpdateViewedTileScheduled) {
         mUpdateViewedTileScheduled = false;
         const auto oldC = mViewedTile ? mViewedTile->cityId() :
@@ -404,16 +406,7 @@ void eGameWidget::paintEvent(ePainter& p) {
         if(!incTime) break;
     }
 
-    if(mHoverX == 0) {
-        setDX(mDX + 35);
-    } else if(mHoverX == width() - 1) {
-        setDX(mDX - 35);
-    }
-    if(mHoverY == 0) {
-        setDY(mDY + 35);
-    } else if(mHoverY == height() - 1) {
-        setDY(mDY - 35);
-    }
+    updateCameraScroll();
     eGameBoardRegisterLock lock(*mBoard);
 
     p.setFont(eFonts::defaultFont(resolution()));
@@ -3890,4 +3883,173 @@ void eGameWidget::paintEvent(ePainter& p) {
             }
         }
     }
+}
+
+void eGameWidget::paintEvent(ePainter& p) {
+    p.save();
+    paintScene(p);
+    p.restore();
+    paintAmbientEffects(p);
+}
+
+void eGameWidget::updateCameraScroll() {
+    if(mLocked || !mBoard) return;
+    const auto& sett = window()->settings();
+
+    int vx = 0; // -1 view moves left, +1 view moves right
+    int vy = 0; // -1 view moves up, +1 view moves down
+    bool fast = false;
+
+    // Held keys scroll continuously. Letters use scancodes, so the same
+    // physical keys work as WASD on QWERTY and ZQSD on AZERTY keyboards.
+    if(!eWidget::sKeyboardGrabbed() && !mMsgBox) {
+        const Uint8* const keys = SDL_GetKeyboardState(nullptr);
+        const SDL_Keymod mods = SDL_GetModState();
+        const bool ctrl = (mods & KMOD_CTRL) != 0;
+        fast = (mods & KMOD_SHIFT) != 0;
+        const bool letters = !ctrl;
+        if(keys[SDL_SCANCODE_LEFT] || (letters && keys[SDL_SCANCODE_A])) vx--;
+        if(keys[SDL_SCANCODE_RIGHT] || (letters && keys[SDL_SCANCODE_D])) vx++;
+        if(keys[SDL_SCANCODE_UP] || (letters && keys[SDL_SCANCODE_W])) vy--;
+        if(keys[SDL_SCANCODE_DOWN] || (letters && keys[SDL_SCANCODE_S])) vy++;
+    }
+
+    // Screen-edge scrolling, with a small margin so it also works in
+    // windowed mode. Only while the mouse is inside the game window.
+    if(vx == 0 && vy == 0 && sett.fEdgeScrolling &&
+       SDL_GetMouseFocus() && mHoverX >= 0 && mHoverY >= 0) {
+        const int m = 3;
+        if(mHoverX <= m) vx = -1;
+        else if(mHoverX >= width() - 1 - m) vx = 1;
+        if(mHoverY <= m) vy = -1;
+        else if(mHoverY >= height() - 1 - m) vy = 1;
+    }
+
+    if(vx == 0 && vy == 0) return;
+
+    // Scroll speed follows the zoom level so the map moves at the same
+    // pace in tiles whatever the zoom.
+    int speed = std::max(20, (mTileW*3)/5);
+    if(fast) speed *= 2;
+    if(vx != 0) setDX(mDX - vx*speed);
+    if(vy != 0) setDY(mDY - vy*speed);
+}
+
+namespace {
+    struct eAmbientKey {
+        double fT; // position in the year, 0..1
+        double fR;
+        double fG;
+        double fB;
+    };
+
+    // Multiplicative colour grading for each season (255 = unchanged).
+    const eAmbientKey gAmbientKeys[] = {
+        {0.04, 226, 234, 255}, // mid winter: cool, slightly dim
+        {0.29, 248, 255, 242}, // mid spring: fresh, neutral green
+        {0.54, 255, 243, 220}, // mid summer: warm golden light
+        {0.79, 255, 229, 204}, // mid autumn: amber
+    };
+
+    SDL_Color seasonalColor(const eDate& date) {
+        int doy = 0;
+        int month = 0;
+        const int cm = static_cast<int>(date.month());
+        for(; month < cm; month++) {
+            doy += eMonthHelper::days(static_cast<eMonth>(month));
+        }
+        doy += std::max(0, date.day() - 1);
+        const double t = std::clamp(doy/365., 0., 1.);
+
+        const int n = std::size(gAmbientKeys);
+        int i0 = n - 1;
+        for(int i = 0; i < n; i++) {
+            if(gAmbientKeys[i].fT <= t) i0 = i;
+        }
+        const int i1 = (i0 + 1) % n;
+        const auto& k0 = gAmbientKeys[i0];
+        const auto& k1 = gAmbientKeys[i1];
+        double span = k1.fT - k0.fT;
+        if(span <= 0) span += 1;
+        double d = t - k0.fT;
+        if(d < 0) d += 1;
+        const double x = std::clamp(d/span, 0., 1.);
+        const double s = 0.5 - 0.5*std::cos(x*3.14159265358979323846); // smooth ease
+        const auto mix = [s](const double a, const double b) {
+            return static_cast<Uint8>(std::round(a + (b - a)*s));
+        };
+        return SDL_Color{mix(k0.fR, k1.fR),
+                         mix(k0.fG, k1.fG),
+                         mix(k0.fB, k1.fB),
+                         255};
+    }
+}
+
+void eGameWidget::releaseEffectTextures() {
+    if(mVignetteTex) {
+        SDL_DestroyTexture(mVignetteTex);
+        mVignetteTex = nullptr;
+    }
+    mVignetteW = 0;
+    mVignetteH = 0;
+}
+
+void eGameWidget::paintAmbientEffects(ePainter& p) {
+    if(!mBoard || mEditorMode) return;
+    if(mTem && mTem->visible()) return;
+    const auto& sett = window()->settings();
+    if(!sett.fSeasonalLighting && !sett.fVignette) return;
+
+    const auto r = p.renderer();
+    // the effects only cover the map, not the side panel
+    int vw = width();
+    if(mGm && mGm->visible()) vw -= mGm->width();
+    const int vh = height();
+    if(vw <= 0 || vh <= 0) return;
+
+    SDL_BlendMode oldMode;
+    SDL_GetRenderDrawBlendMode(r, &oldMode);
+
+    if(sett.fSeasonalLighting) {
+        const auto c = seasonalColor(mBoard->date());
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_MOD);
+        p.fillRect(SDL_Rect{0, 0, vw, vh}, c);
+    }
+
+    if(sett.fVignette) {
+        if(!mVignetteTex) {
+            const int tw = 256;
+            const int th = 256;
+            std::vector<Uint32> pixels(tw*th);
+            const double maxA = 105;
+            for(int y = 0; y < th; y++) {
+                const double ny = (y + 0.5)/th*2 - 1;
+                for(int x = 0; x < tw; x++) {
+                    const double nx = (x + 0.5)/tw*2 - 1;
+                    const double d = std::sqrt(nx*nx + ny*ny);
+                    double e = std::clamp((d - 0.6)/(1.4 - 0.6), 0., 1.);
+                    e = e*e*(3 - 2*e);
+                    const Uint32 a = static_cast<Uint32>(std::round(maxA*e));
+                    // SDL_PIXELFORMAT_ARGB8888: black with alpha
+                    pixels[y*tw + x] = a << 24;
+                }
+            }
+            mVignetteTex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888,
+                                             SDL_TEXTUREACCESS_STATIC,
+                                             tw, th);
+            if(mVignetteTex) {
+                SDL_UpdateTexture(mVignetteTex, nullptr, pixels.data(),
+                                  tw*sizeof(Uint32));
+                SDL_SetTextureBlendMode(mVignetteTex, SDL_BLENDMODE_BLEND);
+                mVignetteW = tw;
+                mVignetteH = th;
+            }
+        }
+        if(mVignetteTex) {
+            const SDL_Rect dst{p.x(), p.y(), vw, vh};
+            SDL_RenderCopy(r, mVignetteTex, nullptr, &dst);
+        }
+    }
+
+    SDL_SetRenderDrawBlendMode(r, oldMode);
 }

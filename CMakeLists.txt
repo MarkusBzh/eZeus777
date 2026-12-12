@@ -3348,6 +3348,28 @@ target_include_directories(eZeus PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+# The sources include the SDL satellite libraries as <SDL2/SDL_xxx.h>, but
+# the FetchContent checkouts expose them without the SDL2/ prefix. Generate
+# small forwarding headers so both layouts work.
+set(EZEUS_SDL_SHIM_DIR ${CMAKE_BINARY_DIR}/ezeus_sdl_shim)
+file(MAKE_DIRECTORY ${EZEUS_SDL_SHIM_DIR}/SDL2)
+foreach(EZEUS_SHIM_HEADER
+        "${sdl2_ttf_SOURCE_DIR}/SDL_ttf.h"
+        "${sdl2_ttf_SOURCE_DIR}/include/SDL_ttf.h"
+        "${sdl2_image_SOURCE_DIR}/include/SDL_image.h"
+        "${sdl2_mixer_SOURCE_DIR}/include/SDL_mixer.h")
+    if(EXISTS "${EZEUS_SHIM_HEADER}")
+        get_filename_component(EZEUS_SHIM_NAME "${EZEUS_SHIM_HEADER}" NAME)
+        file(WRITE ${EZEUS_SDL_SHIM_DIR}/SDL2/${EZEUS_SHIM_NAME}
+             "#include \"${EZEUS_SHIM_HEADER}\"\n")
+    endif()
+endforeach()
+target_include_directories(eZeus PRIVATE ${EZEUS_SDL_SHIM_DIR})
+
+if(MSVC)
+    target_compile_options(eZeus PRIVATE /bigobj /utf-8)
+endif()
+
 include(GNUInstallDirs)
 install(TARGETS eZeus
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

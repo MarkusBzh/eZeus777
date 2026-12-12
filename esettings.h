@@ -12,6 +12,11 @@ struct eSettings {
     bool fFullscreen = false;
     eResolution fRes = eResolution(1280, 720);
 
+    // Visual and comfort options
+    bool fSeasonalLighting = true;
+    bool fVignette = true;
+    bool fEdgeScrolling = true;
+
     std::vector<eTileSize> availableSizes() const;
 
     void write() const;
